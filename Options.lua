@@ -53,41 +53,47 @@ function ns.BuildOptionsPanel()
     subtitle:SetJustifyH("LEFT")
     subtitle:SetText("Makes your character burp, fart, pick their nose, and more, at random intervals.")
 
+    local accountCheck = CreateCheckbox(panel, "Use Account-Wide Settings", "Share one set of settings across every character that enables this option. Turning it on for the first time copies this character's current settings into the shared set.")
+    accountCheck:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", -2, -12)
+    accountCheck:SetScript("OnClick", function(self)
+        ns.SetAccountWide(self:GetChecked())
+    end)
+
     local enabledCheck = CreateCheckbox(panel, "Enable Unrefined", "Turns all random emotes on or off.")
-    enabledCheck:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", -2, -16)
+    enabledCheck:SetPoint("TOPLEFT", accountCheck, "BOTTOMLEFT", 0, -12)
     enabledCheck:SetScript("OnClick", function(self)
-        UnrefinedDB.enabled = self:GetChecked() and true or false
+        ns.db.enabled = self:GetChecked() and true or false
     end)
 
     local zoneCheck = CreateCheckbox(panel, "Emote on Zone Change", "Also trigger an emote whenever you enter a new zone.")
     zoneCheck:SetPoint("TOPLEFT", enabledCheck, "TOPLEFT", COLUMN_WIDTH, 0)
     zoneCheck:SetScript("OnClick", function(self)
-        UnrefinedDB.emoteOnZoneChange = self:GetChecked() and true or false
+        ns.db.emoteOnZoneChange = self:GetChecked() and true or false
     end)
 
     -- Combat and Dungeons/Raids stack in column 1; PvP and player-targeted stack in column 2.
     local combatCheck = CreateCheckbox(panel, "Allow During Combat", "Allow emotes to trigger while you are in combat.")
     combatCheck:SetPoint("TOPLEFT", enabledCheck, "BOTTOMLEFT", 0, -20)
     combatCheck:SetScript("OnClick", function(self)
-        UnrefinedDB.allowInCombat = self:GetChecked() and true or false
+        ns.db.allowInCombat = self:GetChecked() and true or false
     end)
 
     local dungeonCheck = CreateCheckbox(panel, "Allow in Dungeons/Raids", "Allow emotes to trigger while inside a dungeon or raid instance.")
     dungeonCheck:SetPoint("TOPLEFT", combatCheck, "BOTTOMLEFT", 0, -8)
     dungeonCheck:SetScript("OnClick", function(self)
-        UnrefinedDB.allowInDungeons = self:GetChecked() and true or false
+        ns.db.allowInDungeons = self:GetChecked() and true or false
     end)
 
     local pvpCheck = CreateCheckbox(panel, "Allow in Battlegrounds/Arenas", "Allow emotes to trigger while inside a battleground or arena.")
     pvpCheck:SetPoint("TOPLEFT", enabledCheck, "BOTTOMLEFT", COLUMN_WIDTH, -20)
     pvpCheck:SetScript("OnClick", function(self)
-        UnrefinedDB.allowInPvP = self:GetChecked() and true or false
+        ns.db.allowInPvP = self:GetChecked() and true or false
     end)
 
     local targetCheck = CreateCheckbox(panel, "Allow While Targeting a Player", "Allow emotes to trigger while you have another player character targeted.")
     targetCheck:SetPoint("TOPLEFT", pvpCheck, "BOTTOMLEFT", 0, -8)
     targetCheck:SetScript("OnClick", function(self)
-        UnrefinedDB.allowWhilePlayerTargeted = self:GetChecked() and true or false
+        ns.db.allowWhilePlayerTargeted = self:GetChecked() and true or false
     end)
 
     local conditionChecks = {
@@ -116,14 +122,14 @@ function ns.BuildOptionsPanel()
     maxBox:SetPoint("TOPLEFT", maxLabel, "BOTTOMLEFT", 0, -4)
 
     local function CommitMinBox(self)
-        UnrefinedDB.minMinutes = ns.ClampMinutes(self:GetNumber())
+        ns.db.minMinutes = ns.ClampMinutes(self:GetNumber())
         ns.FixRange()
         ns.RerollNext()
         self:ClearFocus()
         RefreshPanel()
     end
     local function CommitMaxBox(self)
-        UnrefinedDB.maxMinutes = ns.ClampMinutes(self:GetNumber())
+        ns.db.maxMinutes = ns.ClampMinutes(self:GetNumber())
         ns.FixRange()
         ns.RerollNext()
         self:ClearFocus()
@@ -143,43 +149,48 @@ function ns.BuildOptionsPanel()
     emoteHeader:SetPoint("TOPLEFT", minBox, "BOTTOMLEFT", -2, -20)
     emoteHeader:SetText("Emotes")
 
-    -- Three columns keep this compact even as more emotes get added, since the
-    -- canvas panel has no scroll frame and tall content would just clip.
+    -- The emote list sits in a scroll frame that fills the rest of the panel, so it
+    -- keeps working no matter how many emotes get added.
+    local scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", emoteHeader, "BOTTOMLEFT", 0, -8)
+    scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -30, 12)
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(1, 1)
+    scroll:SetScrollChild(content)
+    scroll:HookScript("OnSizeChanged", function(self, w)
+        content:SetWidth(math.max(w, 1))
+    end)
+
     local EMOTE_COLUMNS = 3
     local EMOTE_COLUMN_WIDTH = 140
+    local ROW_HEIGHT = 28
     local emoteChecks = {}
-    local columnAnchor = {}
-    for col = 1, EMOTE_COLUMNS do
-        columnAnchor[col] = emoteHeader
-    end
     for i, key in ipairs(ns.EMOTE_ORDER) do
-        local col = ((i - 1) % EMOTE_COLUMNS) + 1
-        local check = CreateCheckbox(panel, ns.EMOTE_LABELS[key], "Allow the " .. ns.EMOTE_LABELS[key] .. " emote to trigger.")
-        if columnAnchor[col] == emoteHeader then
-            check:SetPoint("TOPLEFT", emoteHeader, "BOTTOMLEFT", (col - 1) * EMOTE_COLUMN_WIDTH - 2, -8)
-        else
-            check:SetPoint("TOPLEFT", columnAnchor[col], "BOTTOMLEFT", 0, -8)
-        end
+        local col = ((i - 1) % EMOTE_COLUMNS)
+        local row = math.floor((i - 1) / EMOTE_COLUMNS)
+        local check = CreateCheckbox(content, ns.EMOTE_LABELS[key], "Allow the " .. ns.EMOTE_LABELS[key] .. " emote to trigger.")
+        check:SetPoint("TOPLEFT", content, "TOPLEFT", col * EMOTE_COLUMN_WIDTH, -row * ROW_HEIGHT)
         check:SetScript("OnClick", function(self)
-            UnrefinedDB.emotes[key] = self:GetChecked() and true or false
+            ns.db.emotes[key] = self:GetChecked() and true or false
         end)
         emoteChecks[key] = check
-        columnAnchor[col] = check
     end
+    content:SetHeight(math.ceil(#ns.EMOTE_ORDER / EMOTE_COLUMNS) * ROW_HEIGHT)
 
     RefreshPanel = function()
-        enabledCheck:SetChecked(UnrefinedDB.enabled)
-        zoneCheck:SetChecked(UnrefinedDB.emoteOnZoneChange)
+        accountCheck:SetChecked(UnrefinedDB.useAccountWide)
+        enabledCheck:SetChecked(ns.db.enabled)
+        zoneCheck:SetChecked(ns.db.emoteOnZoneChange)
         for key, check in pairs(emoteChecks) do
-            check:SetChecked(UnrefinedDB.emotes[key])
+            check:SetChecked(ns.db.emotes[key])
         end
         for key, check in pairs(conditionChecks) do
-            check:SetChecked(UnrefinedDB[key])
+            check:SetChecked(ns.db[key])
         end
-        minBox:SetNumber(UnrefinedDB.minMinutes)
+        minBox:SetNumber(ns.db.minMinutes)
         minBox:SetTextColor(1, 1, 1, 1)
         minBox:SetCursorPosition(0)
-        maxBox:SetNumber(UnrefinedDB.maxMinutes)
+        maxBox:SetNumber(ns.db.maxMinutes)
         maxBox:SetTextColor(1, 1, 1, 1)
         maxBox:SetCursorPosition(0)
     end

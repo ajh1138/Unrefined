@@ -92,6 +92,41 @@ local function ApplyDefaults(dst, src)
     end
 end
 
+-- ns.db is the active settings table: the account-wide one if this character opted in,
+-- otherwise the per-character UnrefinedDB. The opt-in flag itself lives in UnrefinedDB.
+function ns.SelectDB()
+    if UnrefinedDB.useAccountWide then
+        ns.db = UnrefinedAccountDB
+    else
+        ns.db = UnrefinedDB
+    end
+end
+
+local function DeepCopy(src)
+    if type(src) ~= "table" then return src end
+    local out = {}
+    for k, v in pairs(src) do out[k] = DeepCopy(v) end
+    return out
+end
+
+function ns.SetAccountWide(enable)
+    enable = enable and true or false
+    if enable and not UnrefinedAccountDB.initialized then
+        -- First use: the current character's settings become the shared set.
+        for k, v in pairs(UnrefinedDB) do
+            if k ~= "useAccountWide" then
+                UnrefinedAccountDB[k] = DeepCopy(v)
+            end
+        end
+        UnrefinedAccountDB.initialized = true
+    end
+    UnrefinedDB.useAccountWide = enable
+    ns.SelectDB()
+    ns.FixRange()
+    ns.RerollNext()
+    if ns.RefreshPanel then ns.RefreshPanel() end
+end
+
 local function ClampMinutes(n)
     n = tonumber(n) or 1
     if n < 1 then n = 1 end
@@ -123,17 +158,17 @@ end
 
 -- Keeps min <= max after any edit (options panel or slash command).
 function ns.FixRange()
-    UnrefinedDB.minMinutes = ClampMinutes(UnrefinedDB.minMinutes)
-    UnrefinedDB.maxMinutes = ClampMinutes(UnrefinedDB.maxMinutes)
-    if UnrefinedDB.minMinutes > UnrefinedDB.maxMinutes then
-        UnrefinedDB.minMinutes, UnrefinedDB.maxMinutes = UnrefinedDB.maxMinutes, UnrefinedDB.minMinutes
+    ns.db.minMinutes = ClampMinutes(ns.db.minMinutes)
+    ns.db.maxMinutes = ClampMinutes(ns.db.maxMinutes)
+    if ns.db.minMinutes > ns.db.maxMinutes then
+        ns.db.minMinutes, ns.db.maxMinutes = ns.db.maxMinutes, ns.db.minMinutes
     end
 end
 
 local function EnabledEmoteList()
     local list = {}
     for _, key in ipairs(ns.EMOTE_ORDER) do
-        if UnrefinedDB.emotes[key] then
+        if ns.db.emotes[key] then
             table.insert(list, key)
         end
     end
@@ -196,8 +231,8 @@ local function ScheduleNext()
         activeTimer:Cancel()
         activeTimer = nil
     end
-    local minSec = UnrefinedDB.minMinutes * 60
-    local maxSec = UnrefinedDB.maxMinutes * 60
+    local minSec = ns.db.minMinutes * 60
+    local maxSec = ns.db.maxMinutes * 60
     local delay = minSec + math.random() * (maxSec - minSec)
     ns.nextEmoteTime = GetTime() + delay
     activeTimer = C_Timer.NewTimer(delay, ns.TriggerEmote)
@@ -222,18 +257,18 @@ end
 
 -- Shared gating for any emote trigger, scheduled or event-driven.
 local function CanEmoteNow()
-    if not UnrefinedDB.enabled then return false end
-    if IsInDungeonOrRaid() and not UnrefinedDB.allowInDungeons then return false end
-    if IsInPvPInstance() and not UnrefinedDB.allowInPvP then return false end
+    if not ns.db.enabled then return false end
+    if IsInDungeonOrRaid() and not ns.db.allowInDungeons then return false end
+    if IsInPvPInstance() and not ns.db.allowInPvP then return false end
 
     local inCombat = UnitAffectingCombat("player") or InCombatLockdown()
-    if inCombat and not UnrefinedDB.allowInCombat then return false end
+    if inCombat and not ns.db.allowInCombat then return false end
 
     if UnitIsDeadOrGhost("player") then return false end
 
     if IsFishing() then return false end
 
-    if UnitExists("target") and UnitIsPlayer("target") and not UnrefinedDB.allowWhilePlayerTargeted then
+    if UnitExists("target") and UnitIsPlayer("target") and not ns.db.allowWhilePlayerTargeted then
         return false
     end
 
@@ -246,7 +281,7 @@ local function DoRandomEmote()
         local pick = PickEmote(list)
         local token = ns.EMOTE_TOKENS[pick]
         local ok, err = pcall(DoEmote, token)
-        if UnrefinedDB.debug then
+        if ns.db.debug then
             if ok then
                 ns.Print(("debug: picked %s (token %s)"):format(ns.EMOTE_LABELS[pick], token))
             else
@@ -265,7 +300,7 @@ end
 
 -- Fires on ZONE_CHANGED_NEW_AREA, independent of the scheduled timer.
 local function OnZoneChanged()
-    if UnrefinedDB.emoteOnZoneChange and CanEmoteNow() then
+    if ns.db.emoteOnZoneChange and CanEmoteNow() then
         DoRandomEmote()
     end
 end
@@ -285,7 +320,11 @@ frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" and arg1 == addonName then
         if type(UnrefinedDB) ~= "table" then UnrefinedDB = {} end
+        if type(UnrefinedAccountDB) ~= "table" then UnrefinedAccountDB = {} end
         ApplyDefaults(UnrefinedDB, defaults)
+        if UnrefinedDB.useAccountWide == nil then UnrefinedDB.useAccountWide = false end
+        ApplyDefaults(UnrefinedAccountDB, defaults)
+        ns.SelectDB()
         ns.FixRange()
         if ns.BuildOptionsPanel then
             ns.BuildOptionsPanel()

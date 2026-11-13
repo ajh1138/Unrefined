@@ -3,7 +3,8 @@ local addonName, ns = ...
 local Print = ns.Print
 
 local function PrintStatus()
-    local db = UnrefinedDB
+    local db = ns.db
+    Print(("Settings: %s"):format(UnrefinedDB.useAccountWide and "Account-wide" or "This character only"))
     Print(("Enabled: %s"):format(db.enabled and "On" or "Off"))
     local parts = {}
     for _, key in ipairs(ns.EMOTE_ORDER) do
@@ -28,7 +29,7 @@ local function PrintNext()
     local minutes = math.floor(remaining / 60)
     local seconds = math.floor(remaining - minutes * 60)
     local when = ("Next check in %dm %ds."):format(minutes, seconds)
-    if not UnrefinedDB.enabled then
+    if not ns.db.enabled then
         when = when .. " (addon is disabled, so it will be skipped)"
     end
     Print(when)
@@ -51,6 +52,7 @@ local function ShowHelp()
     Print("/urf target on|off - allow or disallow emotes while you have a player targeted")
     Print("/urf interval <min> <max> - set the random interval range in minutes (1-30)")
     Print("/urf debug on|off - print which emote gets picked (and whether it fired) in chat")
+    Print("/urf account on|off - share one set of settings across all characters that enable this")
     Print("/urf status - show current settings")
     Print("/urf next - show time until the next check")
     Print("/urf config - open the options panel")
@@ -61,10 +63,22 @@ SLASH_UNREFINED1 = "/unrefined"
 SLASH_UNREFINED2 = "/urf"
 
 SlashCmdList["UNREFINED"] = function(msg)
-    local db = UnrefinedDB
     msg = strtrim((msg or ""):lower())
     local cmd, rest = msg:match("^(%S*)%s*(.-)$")
     rest = rest or ""
+
+    if cmd == "account" then
+        local val = ParseOnOff(rest)
+        if val == nil then
+            Print("Usage: /urf account on|off")
+        else
+            ns.SetAccountWide(val)
+            Print(val and "Using account-wide settings." or "Using this character's own settings.")
+        end
+        return
+    end
+
+    local db = ns.db
 
     if cmd == "" or cmd == "help" then
         ShowHelp()
