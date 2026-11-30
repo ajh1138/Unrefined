@@ -1,4 +1,4 @@
-## Interface: 120107
+## Interface: 120105,120107
 ## Title: Unrefined
 ## Notes: Makes your character burp, fart, pick their nose, and more, at random intervals.
 ## Author: ajh1138
