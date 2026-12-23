@@ -161,19 +161,27 @@ function ns.BuildOptionsPanel()
         content:SetWidth(math.max(w, 1))
     end)
 
-    local EMOTE_COLUMNS = 3
+    local EMOTE_COLUMNS = 4
     local EMOTE_COLUMN_WIDTH = 140
     local ROW_HEIGHT = 28
     local emoteChecks = {}
-    for i, key in ipairs(ns.EMOTE_ORDER) do
-        local col = ((i - 1) % EMOTE_COLUMNS)
-        local row = math.floor((i - 1) / EMOTE_COLUMNS)
+    -- Fill down each column, then move right. When the count doesn't divide evenly,
+    -- the leftmost columns take one extra row.
+    local baseRows = math.floor(#ns.EMOTE_ORDER / EMOTE_COLUMNS)
+    local extra = #ns.EMOTE_ORDER % EMOTE_COLUMNS
+    local col, row = 0, 0
+    for _, key in ipairs(ns.EMOTE_ORDER) do
         local check = CreateCheckbox(content, ns.EMOTE_LABELS[key], "Allow the " .. ns.EMOTE_LABELS[key] .. " emote to trigger.")
         check:SetPoint("TOPLEFT", content, "TOPLEFT", col * EMOTE_COLUMN_WIDTH, -row * ROW_HEIGHT)
         check:SetScript("OnClick", function(self)
             ns.db.emotes[key] = self:GetChecked() and true or false
         end)
         emoteChecks[key] = check
+
+        row = row + 1
+        if row >= baseRows + (col < extra and 1 or 0) then
+            col, row = col + 1, 0
+        end
     end
     content:SetHeight(math.ceil(#ns.EMOTE_ORDER / EMOTE_COLUMNS) * ROW_HEIGHT)
 

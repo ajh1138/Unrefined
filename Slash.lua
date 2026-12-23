@@ -41,10 +41,20 @@ local function ParseOnOff(val)
     return nil
 end
 
+-- Every emote's command word, alphabetized, for the help text.
+local function EmoteCommandList()
+    local words = {}
+    for _, key in ipairs(ns.EMOTE_ORDER) do
+        table.insert(words, key == "picknose" and "nose" or key)
+    end
+    table.sort(words)
+    return table.concat(words, ", ")
+end
+
 local function ShowHelp()
     Print("Commands:")
     Print("/urf on|off - enable or disable the addon")
-    Print("/urf <emote> on|off - toggle one emote: burp, fart, nose, moon, spit, rude, drool, scratch, lick, squeal, sniff, snort, bonk, chicken, shifty, cough, cackle, mock, smack, poke, snub")
+    Print("/urf <emote> on|off - toggle one emote: " .. EmoteCommandList())
     Print("/urf combat on|off - allow or disallow emotes during combat")
     Print("/urf dungeons on|off - allow or disallow emotes in dungeons and raids")
     Print("/urf pvp on|off - allow or disallow emotes in battlegrounds and arenas")
