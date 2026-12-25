@@ -91,15 +91,7 @@ ns.EMOTE_ALIASES = { nose = "picknose", pest = "shoo", shakefist = "fist", crack
 
 local defaults = {
     enabled = true,
-    emotes = {
-        bonk = true, bored = true, burp = true, cackle = true, chicken = true,
-        cough = true, drool = true, fart = true, fist = true, glare = true,
-        gloat = true, golfclap = true, guffaw = true, knuckles = true, lick = true,
-        mock = true, moon = true, picknose = true, poke = true, rasp = true,
-        rude = true, scratch = true, shifty = true, shoo = true, smack = true,
-        snarl = true, sniff = true, snort = true, snub = true, spit = true,
-        squeal = true, tap = true, taunt = true, yawn = true,
-    },
+    emotes = {}, -- filled in below: every emote starts off
     minMinutes = 5,
     maxMinutes = 7,
     allowInCombat = false,
@@ -107,8 +99,13 @@ local defaults = {
     allowInPvP = false,
     emoteOnZoneChange = false,
     allowWhilePlayerTargeted = false,
+    allowWhileFriendlyNPCTargeted = true,
     debug = false,
 }
+-- Emotes are opt-in, so ones added in an update stay off until the player picks them.
+for key in pairs(ns.EMOTE_TOKENS) do
+    defaults.emotes[key] = false
+end
 
 -- Fills in any missing keys in UnrefinedDB from defaults without clobbering saved values.
 local function ApplyDefaults(dst, src)
@@ -285,21 +282,42 @@ function ns.GetSecondsUntilNext()
     return remaining
 end
 
+-- Friendly to the player's eye: any living NPC that's friendly or can't be attacked, which takes in
+-- yellow-named ones that UnitIsFriend says no to. UnitPlayerControlled rules out players and pets.
+local function IsFriendlyNPCTargeted()
+    if not UnitExists("target") or UnitPlayerControlled("target") or UnitIsDeadOrGhost("target") then
+        return false
+    end
+    return UnitIsFriend("player", "target") or not UnitCanAttack("player", "target")
+end
+
+-- In debug mode, says why an emote didn't happen. Returns false so gates can return it directly.
+local function Skip(reason)
+    if ns.db.debug then
+        ns.Print("debug: emote skipped, " .. reason)
+    end
+    return false
+end
+
 -- Shared gating for any emote trigger, scheduled or event-driven.
 local function CanEmoteNow()
-    if not ns.db.enabled then return false end
-    if IsInDungeonOrRaid() and not ns.db.allowInDungeons then return false end
-    if IsInPvPInstance() and not ns.db.allowInPvP then return false end
+    if not ns.db.enabled then return Skip("Unrefined is disabled") end
+    if IsInDungeonOrRaid() and not ns.db.allowInDungeons then return Skip("you're in a dungeon or raid") end
+    if IsInPvPInstance() and not ns.db.allowInPvP then return Skip("you're in a battleground or arena") end
 
     local inCombat = UnitAffectingCombat("player") or InCombatLockdown()
-    if inCombat and not ns.db.allowInCombat then return false end
+    if inCombat and not ns.db.allowInCombat then return Skip("you're in combat") end
 
-    if UnitIsDeadOrGhost("player") then return false end
+    if UnitIsDeadOrGhost("player") then return Skip("you're dead") end
 
-    if IsFishing() then return false end
+    if IsFishing() then return Skip("you're fishing") end
 
     if UnitExists("target") and UnitIsPlayer("target") and not ns.db.allowWhilePlayerTargeted then
-        return false
+        return Skip("a player is targeted")
+    end
+
+    if not ns.db.allowWhileFriendlyNPCTargeted and IsFriendlyNPCTargeted() then
+        return Skip("a friendly NPC is targeted")
     end
 
     return true
@@ -312,12 +330,19 @@ local function DoRandomEmote()
         local token = ns.EMOTE_TOKENS[pick]
         local ok, err = pcall(DoEmote, token)
         if ns.db.debug then
+            if UnitExists("target") then
+                ns.Print(("debug: target %s, friend %s, attackable %s, player-controlled %s"):format(
+                    tostring(UnitName("target")), tostring(UnitIsFriend("player", "target")),
+                    tostring(UnitCanAttack("player", "target")), tostring(UnitPlayerControlled("target"))))
+            end
             if ok then
                 ns.Print(("debug: picked %s (token %s)"):format(ns.EMOTE_LABELS[pick], token))
             else
                 ns.Print(("debug: %s (token %s) FAILED: %s"):format(ns.EMOTE_LABELS[pick], token, tostring(err)))
             end
         end
+    else
+        Skip("no emotes are selected")
     end
 end
 
@@ -335,11 +360,19 @@ local function OnZoneChanged()
     end
 end
 
-local timerStarted = false
-local function StartTimerIfNeeded()
-    if not timerStarted then
-        timerStarted = true
+local function RemindIfNoEmotes()
+    if ns.db.enabled and #EnabledEmoteList() == 0 then
+        ns.Print("Don't forget to choose some emotes in the Unrefined options panel!")
+    end
+end
+
+-- PLAYER_ENTERING_WORLD also fires on every loading screen; this only runs on the first.
+local started = false
+local function StartIfNeeded()
+    if not started then
+        started = true
         ScheduleNext()
+        RemindIfNoEmotes()
     end
 end
 
@@ -347,7 +380,9 @@ local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-frame:SetScript("OnEvent", function(_, event, arg1)
+frame:RegisterEvent("ADDON_ACTION_BLOCKED")
+frame:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "ADDON_LOADED" and arg1 == addonName then
         if type(UnrefinedDB) ~= "table" then UnrefinedDB = {} end
         if type(UnrefinedAccountDB) ~= "table" then UnrefinedAccountDB = {} end
@@ -360,8 +395,13 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             ns.BuildOptionsPanel()
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
-        StartTimerIfNeeded()
+        StartIfNeeded()
     elseif event == "ZONE_CHANGED_NEW_AREA" then
         OnZoneChanged()
+    elseif (event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN") and arg1 == addonName then
+        -- The game only counts these in the AddOns list; name the call so it can be tracked down.
+        if ns.db and ns.db.debug then
+            ns.Print(("debug: the game blocked %s (%s)"):format(tostring(arg2), event))
+        end
     end
 end)

@@ -17,6 +17,7 @@ local function PrintStatus()
     Print(("Allowed in battlegrounds/arenas: %s"):format(db.allowInPvP and "Yes" or "No"))
     Print(("Emote on zone change: %s"):format(db.emoteOnZoneChange and "On" or "Off"))
     Print(("Allowed while targeting a player: %s"):format(db.allowWhilePlayerTargeted and "Yes" or "No"))
+    Print(("Allowed while targeting a friendly NPC: %s"):format(db.allowWhileFriendlyNPCTargeted and "Yes" or "No"))
     Print(("Debug mode: %s"):format(db.debug and "On" or "Off"))
 end
 
@@ -60,6 +61,7 @@ local function ShowHelp()
     Print("/urf pvp on|off - allow or disallow emotes in battlegrounds and arenas")
     Print("/urf zone on|off - also trigger an emote whenever you enter a new zone")
     Print("/urf target on|off - allow or disallow emotes while you have a player targeted")
+    Print("/urf npc on|off - allow or disallow emotes while you have a friendly NPC targeted")
     Print("/urf interval <min> <max> - set the random interval range in minutes (1-30)")
     Print("/urf debug on|off - print which emote gets picked (and whether it fired) in chat")
     Print("/urf account on|off - share one set of settings across all characters that enable this")
@@ -152,6 +154,14 @@ SlashCmdList["UNREFINED"] = function(msg)
         else
             db.allowWhilePlayerTargeted = val
             Print(("Emotes while targeting a player %s."):format(val and "allowed" or "disallowed"))
+        end
+    elseif cmd == "npc" or cmd == "npcs" then
+        local val = ParseOnOff(rest)
+        if val == nil then
+            Print("Usage: /urf npc on|off")
+        else
+            db.allowWhileFriendlyNPCTargeted = val
+            Print(("Emotes while targeting a friendly NPC %s."):format(val and "allowed" or "disallowed"))
         end
     elseif cmd == "debug" then
         local val = ParseOnOff(rest)

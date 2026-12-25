@@ -41,7 +41,7 @@ function ns.BuildOptionsPanel()
 
     -- Shared column spacing for every 2-column checkbox row on this panel, so column 2
     -- lines up at the same x position on every row regardless of that row's labels.
-    local COLUMN_WIDTH = 220
+    local COLUMN_WIDTH = 260
 
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
@@ -71,7 +71,7 @@ function ns.BuildOptionsPanel()
         ns.db.emoteOnZoneChange = self:GetChecked() and true or false
     end)
 
-    -- Combat and Dungeons/Raids stack in column 1; PvP and player-targeted stack in column 2.
+    -- Combat, dungeons and PvP stack in column 1; the two targeting options stack in column 2.
     local combatCheck = CreateCheckbox(panel, "Allow During Combat", "Allow emotes to trigger while you are in combat.")
     combatCheck:SetPoint("TOPLEFT", enabledCheck, "BOTTOMLEFT", 0, -20)
     combatCheck:SetScript("OnClick", function(self)
@@ -85,15 +85,21 @@ function ns.BuildOptionsPanel()
     end)
 
     local pvpCheck = CreateCheckbox(panel, "Allow in Battlegrounds/Arenas", "Allow emotes to trigger while inside a battleground or arena.")
-    pvpCheck:SetPoint("TOPLEFT", enabledCheck, "BOTTOMLEFT", COLUMN_WIDTH, -20)
+    pvpCheck:SetPoint("TOPLEFT", dungeonCheck, "BOTTOMLEFT", 0, -8)
     pvpCheck:SetScript("OnClick", function(self)
         ns.db.allowInPvP = self:GetChecked() and true or false
     end)
 
     local targetCheck = CreateCheckbox(panel, "Allow While Targeting a Player", "Allow emotes to trigger while you have another player character targeted.")
-    targetCheck:SetPoint("TOPLEFT", pvpCheck, "BOTTOMLEFT", 0, -8)
+    targetCheck:SetPoint("TOPLEFT", enabledCheck, "BOTTOMLEFT", COLUMN_WIDTH, -20)
     targetCheck:SetScript("OnClick", function(self)
         ns.db.allowWhilePlayerTargeted = self:GetChecked() and true or false
+    end)
+
+    local npcCheck = CreateCheckbox(panel, "Allow While Targeting a Friendly NPC", "Allow emotes to trigger while you have a friendly NPC targeted.")
+    npcCheck:SetPoint("TOPLEFT", targetCheck, "BOTTOMLEFT", 0, -8)
+    npcCheck:SetScript("OnClick", function(self)
+        ns.db.allowWhileFriendlyNPCTargeted = self:GetChecked() and true or false
     end)
 
     local conditionChecks = {
@@ -101,10 +107,11 @@ function ns.BuildOptionsPanel()
         allowInDungeons = dungeonCheck,
         allowInPvP = pvpCheck,
         allowWhilePlayerTargeted = targetCheck,
+        allowWhileFriendlyNPCTargeted = npcCheck,
     }
 
     local intervalHeader = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    intervalHeader:SetPoint("TOPLEFT", dungeonCheck, "BOTTOMLEFT", 2, -20)
+    intervalHeader:SetPoint("TOPLEFT", pvpCheck, "BOTTOMLEFT", 2, -20)
     intervalHeader:SetText("Random Interval (minutes, 1-30)")
 
     local minLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
